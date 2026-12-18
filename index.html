@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<meta name="referrer" content="no-referrer">
+<title>업무 캘린더</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#fff;font:15px/1.5 -apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#2c2c2c}
+#wrap{position:fixed;inset:0;overflow:hidden}
+#app{position:absolute;left:0;top:0;width:100%;height:100%;border:0;display:block;background:#fff}
+.pane{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:28px;background:#fff;text-align:center;z-index:2}
+.pane.on{display:flex}
+.pane img{width:72px;height:72px;border-radius:18px;margin-bottom:14px}
+h1{font-size:20px;margin:0 0 6px}
+p{margin:4px 0 14px;color:#6b6b6b;font-size:14px}
+ol{text-align:left;margin:0 0 16px;padding-left:20px;color:#444;font-size:14px;max-width:340px}
+button,input{font:inherit}
+.btn{display:block;width:100%;max-width:340px;padding:12px;border-radius:10px;border:1px solid #d5d5d5;background:#fff;margin:6px 0;font-weight:600}
+.btn.pri{background:#2383e2;border-color:#2383e2;color:#fff}
+#key{width:100%;max-width:340px;padding:11px;border:1px solid #d5d5d5;border-radius:10px;margin:6px 0;font-size:13px}
+#msg{min-height:20px;font-size:13px;color:#c0392b;margin-top:6px}
+.spin{width:34px;height:34px;border:3px solid #e3eefb;border-top-color:#2383e2;border-radius:50%;animation:r 1s linear infinite;margin-bottom:14px}
+@keyframes r{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="wrap"><iframe id="app" name="app" title="업무 캘린더"></iframe></div>
+
+<div class="pane" id="setup">
+  <img src="icon-192.png" alt="">
+  <h1>업무 캘린더 연결</h1>
+  <p>처음 한 번만 연결 키를 넣으면 됩니다.</p>
+  <ol>
+    <li>아래 <b>연결 키 받기</b>를 누르면 크롬에서 캘린더가 열리고 키 창이 뜹니다.</li>
+    <li>키 창에서 <b>복사</b>를 누르고 이 화면으로 돌아옵니다.</li>
+    <li><b>붙여넣고 연결</b>을 누릅니다.</li>
+  </ol>
+  <button class="btn" id="get" type="button">연결 키 받기</button>
+  <input id="key" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="연결 키 (직접 붙여 넣어도 됩니다)">
+  <button class="btn pri" id="go" type="button">붙여넣고 연결</button>
+  <div id="msg" role="status"></div>
+</div>
+
+<div class="pane" id="wait"><div class="spin"></div><p id="waitMsg">캘린더를 여는 중…</p><button class="btn" id="retry" type="button" style="display:none">다시 시도</button></div>
+
+<form id="f" method="post" target="app" style="display:none"><input type="hidden" name="k" id="fk"></form>
+
+<script>
+(function(){
+var APP_URL='https://script.google.com/macros/s/AKfycbwWMwR6klNEpIoVTM1QSLGvVGOBbv8Locdeli01JMRBHBEQBpcvBYx-qTqD0nGCH5cNvQ/exec';
+// 본인 구글 로그인 캘린더('나만' 배포). connect=1 이면 열자마자 연결 키 창이 뜸
+var KEY_URL='https://script.google.com/macros/s/AKfycbwwo3EOCgo6EKEfCDDKj2vnMKMKMNbW-ubF7WXLEgALqAeDIWzJJU-wZIIM7dQUleqaqw/exec?connect=1';
+var KS='wc_key',RX=/^[0-9a-f]{64}$/i;
+function $(i){return document.getElementById(i)}
+var fr=$('app'),off=0,timer=0,shown=false;
+function show(id){['setup','wait'].forEach(function(x){$(x).classList.toggle('on',x===id)})}
+function getKey(){try{return localStorage.getItem(KS)||''}catch(e){return ''}}
+function setKey(k){try{if(k)localStorage.setItem(KS,k);else localStorage.removeItem(KS)}catch(e){}}
+
+function open(){
+  var k=getKey();if(!RX.test(k)){show('setup');return}
+  if(!navigator.onLine){wait('인터넷에 연결되어 있지 않습니다.',true);return}
+  shown=false;wait('캘린더를 여는 중…',false);
+  $('f').action=APP_URL;$('fk').value=k;$('f').submit();$('fk').value='';
+  clearTimeout(timer);timer=setTimeout(function(){if(!shown)wait('연결이 늦어지고 있습니다.',true)},25000);
+}
+function wait(t,retry){$('waitMsg').textContent=t;$('retry').style.display=retry?'block':'none';show('wait')}
+
+// 캘린더 페이지가 보내는 신호: ok(화면 높이) / needkey(키가 맞지 않음)
+addEventListener('message',function(e){
+  var o=e.origin||'';if(!/^https:\/\/([a-z0-9-]+\.)*(googleusercontent\.com|script\.google\.com)$/.test(o))return;
+  var d=e.data;if(!d||typeof d!=='object'||!d.wc)return;
+  if(d.wc==='needkey'){clearTimeout(timer);setKey('');show('setup');$('msg').textContent='연결 키가 맞지 않습니다. 키를 다시 받아 주세요.';return}
+  if(d.wc==='ok'){
+    clearTimeout(timer);if(!shown){shown=true;show('')}
+    // Google 안내 띠 높이 = 바깥 틀 높이 - 캘린더 화면 높이 → 그만큼 위로 올려서 가림
+    var H=fr.getBoundingClientRect().height,b=Math.round(H-(+d.h||H));
+    if(b>=0&&b<240&&b!==off){off=b;fr.style.top=(-b)+'px';fr.style.height='calc(100% + '+b+'px)'}
+  }
+});
+
+function tryKey(k){
+  k=(k||'').replace(/\s+/g,'');
+  if(!RX.test(k)){$('msg').textContent='연결 키 형식이 아닙니다. 캘린더의 키 창에서 다시 복사해 주세요.';return false}
+  $('msg').textContent='';$('key').value='';setKey(k);open();return true;
+}
+$('get').onclick=function(){window.open(KEY_URL,'_blank','noopener')};
+$('go').onclick=function(){
+  var v=$('key').value;if(v.trim()){tryKey(v);return}
+  if(navigator.clipboard&&navigator.clipboard.readText)navigator.clipboard.readText().then(tryKey,function(){$('msg').textContent='클립보드를 읽지 못했습니다. 위 칸에 길게 눌러 붙여 넣어 주세요.';$('key').focus()});
+  else{$('msg').textContent='위 칸에 길게 눌러 붙여 넣어 주세요.';$('key').focus()}
+};
+$('key').addEventListener('keydown',function(e){if(e.key==='Enter')$('go').click()});
+$('retry').onclick=open;
+addEventListener('online',function(){if(!shown&&RX.test(getKey()))open()});
+
+if(/[?&]reset\b/.test(location.search)){setKey('');history.replaceState(null,'',location.pathname)}
+open();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+})();
+</script>
+</body>
+</html>
