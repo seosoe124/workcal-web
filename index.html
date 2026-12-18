@@ -11,6 +11,9 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 *{box-sizing:border-box}
+[hidden]{display:none!important}
+#inst2{position:fixed;right:14px;bottom:18px;z-index:1;border:0;border-radius:22px;padding:11px 18px;background:#2383e2;color:#fff;font-weight:700;box-shadow:0 3px 12px rgba(0,0,0,.25)}
+#hint{margin:10px 0 0;font-size:13px;max-width:340px}
 html,body{margin:0;height:100%;overflow:hidden;background:#fff;font:15px/1.5 -apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#2c2c2c}
 #wrap{position:fixed;inset:0;overflow:hidden}
 #app{position:absolute;left:0;top:0;width:100%;height:100%;border:0;display:block;background:#fff}
@@ -37,8 +40,9 @@ button,input{font:inherit}
   <img src="icon-192.png" alt="">
   <h1>업무 캘린더 연결</h1>
   <p>처음 한 번만 구글 계정으로 연결하면 됩니다.</p>
-  <button class="btn pri" id="get1" type="button">seosoe 계정으로 연결</button>
-  <button class="btn pri" id="get2" type="button">sunnyeun 계정으로 연결</button>
+  <button class="btn pri" id="get" type="button">sunnyeun 계정으로 연결</button>
+  <button class="btn" id="inst" type="button" hidden>앱으로 설치</button>
+  <p id="hint" hidden></p>
   <div id="msg" role="status"></div>
   <details id="man"><summary>자동으로 연결되지 않을 때</summary>
   <p>열린 캘린더의 키 창에서 <b>복사</b>를 누르고 돌아와 아래 버튼을 누르세요.</p>
@@ -47,6 +51,7 @@ button,input{font:inherit}
   </details>
 </div>
 
+<button id="inst2" type="button" hidden>앱으로 설치</button>
 <div class="pane" id="wait"><div class="spin"></div><p id="waitMsg">캘린더를 여는 중…</p><button class="btn" id="retry" type="button" style="display:none">다시 시도</button></div>
 
 <form id="f" method="post" target="app" style="display:none"><input type="hidden" name="k" id="fk"></form>
@@ -54,9 +59,8 @@ button,input{font:inherit}
 <script>
 (function(){
 var APP_URL='https://script.google.com/macros/s/AKfycbwWMwR6klNEpIoVTM1QSLGvVGOBbv8Locdeli01JMRBHBEQBpcvBYx-qTqD0nGCH5cNvQ/exec';
-// 계정별 본인 로그인 캘린더('나만' 배포). connect=1 이면 로그인 확인 뒤 연결 키를 이 화면으로 보내 줌
-var KEY_URL={get1:'https://script.google.com/macros/s/AKfycbwwo3EOCgo6EKEfCDDKj2vnMKMKMNbW-ubF7WXLEgALqAeDIWzJJU-wZIIM7dQUleqaqw/exec?connect=1',
-  get2:'https://script.google.com/macros/s/AKfycby9yamgrkTpJUvKQaSRAkaZSQMbbAN-OtlHYDMV8tTvRcPn6lnC5nkaB2xPWsfBTuRF4w/exec?connect=1'},win=null;
+// 본인 로그인 캘린더('나만' 배포). connect=1 이면 로그인 확인 뒤 연결 키를 이 화면으로 보내 줌
+var KEY_URL='https://script.google.com/macros/s/AKfycby9yamgrkTpJUvKQaSRAkaZSQMbbAN-OtlHYDMV8tTvRcPn6lnC5nkaB2xPWsfBTuRF4w/exec?connect=1',win=null;
 var KS='wc_key',RX=/^[0-9a-f]{64}$/i;
 function $(i){return document.getElementById(i)}
 var fr=$('app'),off=0,timer=0,shown=false;
@@ -95,10 +99,22 @@ function tryKey(k){
   if(!RX.test(k)){$('msg').textContent='연결 키 형식이 아닙니다. 캘린더의 키 창에서 다시 복사해 주세요.';return false}
   $('msg').textContent='';$('key').value='';setKey(k);open();return true;
 }
-['get1','get2'].forEach(function(i){$(i).onclick=function(){
-  win=window.open(KEY_URL[i],'_blank');
+$('get').onclick=function(){
+  win=window.open(KEY_URL,'_blank');
   $('msg').textContent=win?'':'새 창이 열리지 않았습니다. 팝업을 허용한 뒤 다시 눌러 주세요.';
-}});
+};
+
+// 앱 설치: 크롬이 설치를 허용하면 버튼을 보여 주고, 이미 앱으로 열었으면 숨김
+var ask=null,inApp=matchMedia('(display-mode: standalone)').matches,ua=navigator.userAgent;
+function instUI(){var h=inApp||!ask;$('inst').hidden=h;$('inst2').hidden=h;if(!h)$('hint').hidden=true}
+addEventListener('beforeinstallprompt',function(e){e.preventDefault();ask=e;instUI()});
+addEventListener('appinstalled',function(){ask=null;instUI();$('hint').textContent='설치했습니다. 홈 화면의 업무 캘린더 아이콘으로 여세요.';$('hint').hidden=false});
+$('inst').onclick=$('inst2').onclick=function(){var a=ask;if(!a)return;ask=null;a.prompt();a.userChoice.then(instUI,instUI)};
+if(!inApp&&/Android/i.test(ua))setTimeout(function(){
+  if(ask||!$('hint').hidden)return;
+  $('hint').textContent=/KAKAOTALK|NAVER|; wv\)/i.test(ua)?'이 창에서는 설치할 수 없습니다. 크롬에서 이 주소를 열어 주세요.':'설치하려면 크롬 오른쪽 위 ⋮ 메뉴에서 앱 설치 또는 홈 화면에 추가를 누르세요.';
+  $('hint').hidden=false;
+},4000);
 $('go').onclick=function(){
   var v=$('key').value;if(v.trim()){tryKey(v);return}
   if(navigator.clipboard&&navigator.clipboard.readText)navigator.clipboard.readText().then(tryKey,function(){$('msg').textContent='클립보드를 읽지 못했습니다. 위 칸에 길게 눌러 붙여 넣어 주세요.';$('key').focus()});
