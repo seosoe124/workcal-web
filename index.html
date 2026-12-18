@@ -19,7 +19,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fff;font:15px/1.5 -ap
 .pane img{width:72px;height:72px;border-radius:18px;margin-bottom:14px}
 h1{font-size:20px;margin:0 0 6px}
 p{margin:4px 0 14px;color:#6b6b6b;font-size:14px}
-ol{text-align:left;margin:0 0 16px;padding-left:20px;color:#444;font-size:14px;max-width:340px}
+details{width:100%;max-width:340px;margin-top:10px}
+summary{padding:10px;color:#6b6b6b;font-size:13px;cursor:pointer}
 button,input{font:inherit}
 .btn{display:block;width:100%;max-width:340px;padding:12px;border-radius:10px;border:1px solid #d5d5d5;background:#fff;margin:6px 0;font-weight:600}
 .btn.pri{background:#2383e2;border-color:#2383e2;color:#fff}
@@ -35,16 +36,15 @@ button,input{font:inherit}
 <div class="pane" id="setup">
   <img src="icon-192.png" alt="">
   <h1>업무 캘린더 연결</h1>
-  <p>처음 한 번만 연결 키를 넣으면 됩니다.</p>
-  <ol>
-    <li>아래 <b>연결 키 받기</b>를 누르면 크롬에서 캘린더가 열리고 키 창이 뜹니다.</li>
-    <li>키 창에서 <b>복사</b>를 누르고 이 화면으로 돌아옵니다.</li>
-    <li><b>붙여넣고 연결</b>을 누릅니다.</li>
-  </ol>
-  <button class="btn" id="get" type="button">연결 키 받기</button>
-  <input id="key" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="연결 키 (직접 붙여 넣어도 됩니다)">
-  <button class="btn pri" id="go" type="button">붙여넣고 연결</button>
+  <p>처음 한 번만 구글 계정으로 연결하면 됩니다.</p>
+  <button class="btn pri" id="get1" type="button">seosoe 계정으로 연결</button>
+  <button class="btn pri" id="get2" type="button">sunnyeun 계정으로 연결</button>
   <div id="msg" role="status"></div>
+  <details id="man"><summary>자동으로 연결되지 않을 때</summary>
+  <p>열린 캘린더의 키 창에서 <b>복사</b>를 누르고 돌아와 아래 버튼을 누르세요.</p>
+  <input id="key" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="연결 키 (직접 붙여 넣어도 됩니다)">
+  <button class="btn" id="go" type="button">붙여넣고 연결</button>
+  </details>
 </div>
 
 <div class="pane" id="wait"><div class="spin"></div><p id="waitMsg">캘린더를 여는 중…</p><button class="btn" id="retry" type="button" style="display:none">다시 시도</button></div>
@@ -54,8 +54,9 @@ button,input{font:inherit}
 <script>
 (function(){
 var APP_URL='https://script.google.com/macros/s/AKfycbwWMwR6klNEpIoVTM1QSLGvVGOBbv8Locdeli01JMRBHBEQBpcvBYx-qTqD0nGCH5cNvQ/exec';
-// 본인 구글 로그인 캘린더('나만' 배포). connect=1 이면 열자마자 연결 키 창이 뜸
-var KEY_URL='https://script.google.com/macros/s/AKfycbwwo3EOCgo6EKEfCDDKj2vnMKMKMNbW-ubF7WXLEgALqAeDIWzJJU-wZIIM7dQUleqaqw/exec?connect=1';
+// 계정별 본인 로그인 캘린더('나만' 배포). connect=1 이면 로그인 확인 뒤 연결 키를 이 화면으로 보내 줌
+var KEY_URL={get1:'https://script.google.com/macros/s/AKfycbwwo3EOCgo6EKEfCDDKj2vnMKMKMNbW-ubF7WXLEgALqAeDIWzJJU-wZIIM7dQUleqaqw/exec?connect=1',
+  get2:'https://script.google.com/macros/s/AKfycby9yamgrkTpJUvKQaSRAkaZSQMbbAN-OtlHYDMV8tTvRcPn6lnC5nkaB2xPWsfBTuRF4w/exec?connect=1'},win=null;
 var KS='wc_key',RX=/^[0-9a-f]{64}$/i;
 function $(i){return document.getElementById(i)}
 var fr=$('app'),off=0,timer=0,shown=false;
@@ -76,7 +77,11 @@ function wait(t,retry){$('waitMsg').textContent=t;$('retry').style.display=retry
 addEventListener('message',function(e){
   var o=e.origin||'';if(!/^https:\/\/([a-z0-9-]+\.)*(googleusercontent\.com|script\.google\.com)$/.test(o))return;
   var d=e.data;if(!d||typeof d!=='object'||!d.wc)return;
-  if(d.wc==='needkey'){clearTimeout(timer);setKey('');show('setup');$('msg').textContent='연결 키가 맞지 않습니다. 키를 다시 받아 주세요.';return}
+  if(d.wc==='key'){ // 연결 버튼으로 연 창에서 온 것만 받음
+    if(!win||!RX.test(d.k||''))return;
+    try{win.close()}catch(x){}win=null;tryKey(d.k);return;
+  }
+  if(d.wc==='needkey'){clearTimeout(timer);setKey('');show('setup');$('msg').textContent='연결 키가 맞지 않습니다. 다시 연결해 주세요.';return}
   if(d.wc==='ok'){
     clearTimeout(timer);if(!shown){shown=true;show('')}
     // Google 안내 띠 높이 = 바깥 틀 높이 - 캘린더 화면 높이 → 그만큼 위로 올려서 가림
@@ -90,7 +95,10 @@ function tryKey(k){
   if(!RX.test(k)){$('msg').textContent='연결 키 형식이 아닙니다. 캘린더의 키 창에서 다시 복사해 주세요.';return false}
   $('msg').textContent='';$('key').value='';setKey(k);open();return true;
 }
-$('get').onclick=function(){window.open(KEY_URL,'_blank','noopener')};
+['get1','get2'].forEach(function(i){$(i).onclick=function(){
+  win=window.open(KEY_URL[i],'_blank');
+  $('msg').textContent=win?'':'새 창이 열리지 않았습니다. 팝업을 허용한 뒤 다시 눌러 주세요.';
+}});
 $('go').onclick=function(){
   var v=$('key').value;if(v.trim()){tryKey(v);return}
   if(navigator.clipboard&&navigator.clipboard.readText)navigator.clipboard.readText().then(tryKey,function(){$('msg').textContent='클립보드를 읽지 못했습니다. 위 칸에 길게 눌러 붙여 넣어 주세요.';$('key').focus()});
